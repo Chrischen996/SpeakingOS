@@ -1,8 +1,13 @@
 import type { AssessmentResult } from '@speakingos/shared';
+import type { TokenUsage } from '../tools/llm/types.js';
+import type { LlmClient } from '../tools/llm/index.js';
 
 export interface AssessmentAgent {
   evaluate(input: { question: string; transcript: string }): Promise<AssessmentResult>;
+  readonly provider: string;
   readonly model: string;
+  /** Token usage of the last completed evaluate() call, when the provider reports it. */
+  readonly lastUsage?: TokenUsage;
 }
 
 const schema = {
@@ -19,25 +24,38 @@ const schema = {
   },
 };
 
-export class OpenAiAssessmentAgent implements AssessmentAgent {
-  readonly model = process.env.OPENAI_ASSESSMENT_MODEL ?? 'gpt-4.1-mini';
+/**
+ * Provider-agnostic assessment agent: works with any LlmClient
+ * (OpenAI, DeepSeek, Moonshot, Zhipu, Qwen, MiniMax, OpenRouter, Ollama,
+ * Anthropic, Gemini, or any custom gateway from providers.json).
+ */
+export class LlmAssessmentAgent implements AssessmentAgent {
+  constructor(private readonly client: LlmClient) {}
+
+  get provider(): string {
+    return this.client.provider;
+  }
+
+  get model(): string {
+    return `${this.client.provider}/${this.client.model}`;
+  }
+
+  get lastUsage(): TokenUsage | undefined {
+    return this.client.lastUsage;
+  }
 
   async evaluate(input: { question: string; transcript: string }): Promise<AssessmentResult> {
-    const apiKey = process.env.OPENAI_API_KEY;
-    if (!apiKey) throw new Error('OPENAI_API_KEY must be configured when LLM_PROVIDER=openai');
-    const response = await fetch('https://api.openai.com/v1/responses', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: this.model,
-        instructions: 'You are an IELTS Speaking Part 1 coach. Score only the supplied confirmed transcript. Do not claim this is an official IELTS score. Return concise, evidence-based feedback.',
-        input: `Question:\n${input.question}\n\nConfirmed learner answer:\n${input.transcript}`,
-        text: { format: { type: 'json_schema', name: 'ielts_assessment', strict: true, schema } },
-      }),
-    });
-    if (!response.ok) throw new Error(`OpenAI assessment failed: ${response.status} ${await response.text()}`);
-    const data = (await response.json()) as { output_text?: unknown };
-    if (typeof data.output_text !== 'string') throw new Error('OpenAI assessment response did not contain output_text');
-    return JSON.parse(data.output_text) as AssessmentResult;
+    return this.client.chatJson<AssessmentResult>(
+      [
+        {
+          role: 'system',
+          content:
+            'You are an IELTS Speaking Part 1 coach. Score only the supplied confirmed transcript. Do not claim this is an official IELTS score. Return concise, evidence-based feedback.',
+        },
+        { role: 'user', content: `Question:\n${input.question}\n\nConfirmed learner answer:\n${input.transcript}` },
+      ],
+      schema,
+      'ielts_assessment',
+    );
   }
 }

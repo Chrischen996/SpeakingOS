@@ -1,0 +1,29 @@
+{
+  "$comment": "Magpie-style custom provider pool for SpeakingOS. Copy to providers.json (or set SPEAKINGOS_PROVIDERS_FILE). Keys NEVER live here — each entry references an env var that holds the key.",
+  "providers": [
+    {
+      "name": "magpie-gw",
+      "baseUrl": "http://127.0.0.1:3425/v1",
+      "keyEnv": "MAGPIE_API_KEY",
+      "keyRequired": false,
+      "protocol": "openai-chat",
+      "modelEnv": "MAGPIE_MODEL",
+      "defaultModel": "deepseek/deepseek-chat",
+      "$comment": "Example: the yetone/magpie local gateway — one pool of all your subscriptions behind a single OpenAI-compatible endpoint."
+    },
+    {
+      "name": "my-gateway",
+      "baseUrl": "https://llm.example-corp.com/v1",
+      "keyEnv": "MY_GATEWAY_API_KEY",
+      "modelEnv": "MY_GATEWAY_MODEL",
+      "defaultModel": "my-corp-model-1"
+    },
+    {
+      "name": "vllm-local",
+      "baseUrl": "http://localhost:8000/v1",
+      "keyRequired": false,
+      "modelEnv": "VLLM_MODEL",
+      "defaultModel": "meta-llama/Llama-3.1-8B-Instruct"
+    }
+  ]
+}

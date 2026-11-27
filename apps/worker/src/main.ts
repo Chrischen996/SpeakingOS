@@ -5,9 +5,9 @@ import { config } from 'dotenv';
 import { fileURLToPath } from 'node:url';
 import { FakeAssessmentAgent } from './agents/fake-assessment.agent.js';
 import { FakeSpeechTool } from './tools/fake-speech.tool.js';
-import { OpenAiAssessmentAgent } from './agents/openai-assessment.agent.js';
+import { LlmAssessmentAgent, type AssessmentAgent } from './agents/llm-assessment.agent.js';
 import { OpenAiSpeechTool, type SpeechTool } from './tools/openai-speech.tool.js';
-import type { AssessmentAgent } from './agents/openai-assessment.agent.js';
+import { createLlmClient } from './tools/llm/index.js';
 
 config({ path: fileURLToPath(new URL('../../../.env', import.meta.url)) });
 
@@ -20,7 +20,9 @@ const connection = {
 
 const prisma = new PrismaClient();
 const speechTool: SpeechTool = process.env.SPEECH_PROVIDER === 'openai' ? new OpenAiSpeechTool() : new FakeSpeechTool();
-const assessmentAgent: AssessmentAgent = process.env.LLM_PROVIDER === 'openai' ? new OpenAiAssessmentAgent() : new FakeAssessmentAgent();
+const llmProvider = process.env.LLM_PROVIDER ?? 'fake';
+const assessmentAgent: AssessmentAgent =
+  llmProvider === 'fake' ? new FakeAssessmentAgent() : new LlmAssessmentAgent(createLlmClient(llmProvider));
 const queueEvents: QueueEvents[] = [];
 const workers: Worker[] = [];
 
@@ -111,13 +113,16 @@ workers.push(
         });
         if (!session?.answer?.confirmedTranscript) throw new Error('Confirmed transcript not found');
 
+        const startedAt = Date.now();
         const result = assessmentResultSchema.parse(
           await assessmentAgent.evaluate({
             question: session.question.content,
             transcript: session.answer.confirmedTranscript,
           }),
         );
+        const latencyMs = Date.now() - startedAt;
         const answer = session.answer;
+        const usage = assessmentAgent.lastUsage;
 
         await prisma.$transaction(async (tx) => {
           await tx.feedback.upsert({
@@ -156,6 +161,22 @@ workers.push(
               rawResponse: result as Prisma.InputJsonValue,
             },
           });
+
+          if (usage) {
+            await tx.llmUsageLog.create({
+              data: {
+                userId: session.userId,
+                sessionId,
+                purpose: 'assessment',
+                provider: assessmentAgent.provider,
+                model: assessmentAgent.model,
+                promptVersion: 'assessment/v1',
+                inputTokens: usage.promptTokens ?? 0,
+                outputTokens: usage.completionTokens ?? 0,
+                latencyMs,
+              },
+            });
+          }
 
           const oldItems = await Promise.all([
             tx.expression.findMany({ where: { answerId: answer.id }, select: { id: true } }),

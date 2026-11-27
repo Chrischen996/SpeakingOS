@@ -13,6 +13,9 @@ coverage/
 .env.*
 !.env.example
 
+# custom LLM provider pool (per-machine config, keys stay in env)
+providers.json
+
 # logs
 *.log
 npm-debug.log*
