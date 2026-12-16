@@ -63,7 +63,9 @@ mod tests {
         assert_eq!(u32::from_le_bytes(wav[24..28].try_into().unwrap()), 16000);
         assert_eq!(u32::from_le_bytes(wav[40..44].try_into().unwrap()), 6);
         assert_eq!(wav.len(), 50);
-        assert_eq!(i16::from_le_bytes(wav[46..48].try_into().unwrap()), -1000);
+        // Samples start at byte 44: [0, 1000, -1000] at 44..46, 46..48, 48..50.
+        assert_eq!(i16::from_le_bytes(wav[46..48].try_into().unwrap()), 1000);
+        assert_eq!(i16::from_le_bytes(wav[48..50].try_into().unwrap()), -1000);
     }
 
     #[test]
