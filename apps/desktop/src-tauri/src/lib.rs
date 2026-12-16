@@ -103,7 +103,12 @@ fn build_tray(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let menu = Menu::new(app)?;
     menu.append(&open)?;
     menu.append(&quit)?;
-    let icon = tauri::image::Image::from_bytes(include_bytes!("../../assets/icon.png"))?;
+    // The bundled app icon doubles as the tray icon (tauri-build embeds
+    // bundle.icon; no runtime image decoding needed).
+    let icon = app
+        .default_window_icon()
+        .ok_or("no default window icon configured")?
+        .clone();
     TrayIconBuilder::with_id("main")
         .icon(icon)
         .menu(&menu)

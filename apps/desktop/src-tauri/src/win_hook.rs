@@ -22,7 +22,8 @@ impl HookHandle {
     pub fn stop(&self) {
         #[cfg(windows)]
         {
-            use windows::Win32::UI::WindowsAndMessaging::{PostThreadMessageW, WM_QUIT, WPARAM, LPARAM};
+            use windows::Win32::Foundation::{LPARAM, WPARAM};
+            use windows::Win32::UI::WindowsAndMessaging::{PostThreadMessageW, WM_QUIT};
             // SAFETY: ends the hook thread's message loop; it unhooks itself.
             unsafe {
                 let _ = PostThreadMessageW(self.thread_id, WM_QUIT, WPARAM(0), LPARAM(0));
