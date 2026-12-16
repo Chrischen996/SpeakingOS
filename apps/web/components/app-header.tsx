@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { SignOutButton } from './sign-out-button';
 
 type AppHeaderProps = {
   active: 'today' | 'practice';
@@ -28,7 +29,7 @@ export function AppHeader({ active }: AppHeaderProps) {
         <div className="profile-summary">
           <span className="profile-summary__label">Target</span>
           <strong>Band 7.0</strong>
-          <span className="profile-summary__avatar" aria-hidden="true">D</span>
+          <SignOutButton />
         </div>
       </div>
     </header>

@@ -91,19 +91,34 @@ pub struct SessionView {
 
 pub struct PracticeApi {
     base_url: String,
+    access_token: String,
     client: reqwest::blocking::Client,
 }
 
 impl PracticeApi {
-    pub fn new(base_url: &str) -> Result<Self, String> {
+    pub fn new(base_url: &str, access_token: &str) -> Result<Self, String> {
         let client = reqwest::blocking::Client::builder()
             .timeout(Duration::from_secs(60))
             .build()
             .map_err(|e| format!("cannot build HTTP client: {e}"))?;
         Ok(PracticeApi {
             base_url: base_url.trim_end_matches('/').to_string(),
+            access_token: access_token.trim().to_string(),
             client,
         })
+    }
+
+    /// Attach the bearer token. API calls only — never the presigned
+    /// storage PUT, whose URL carries its own signature.
+    fn authed(
+        &self,
+        request: reqwest::blocking::RequestBuilder,
+    ) -> reqwest::blocking::RequestBuilder {
+        if self.access_token.is_empty() {
+            request
+        } else {
+            request.bearer_auth(&self.access_token)
+        }
     }
 
     fn friendly(&self, error: &reqwest::Error) -> String {
@@ -138,8 +153,7 @@ impl PracticeApi {
     {
         let url = format!("{}{}", self.base_url, path);
         let response = self
-            .client
-            .post(&url)
+            .authed(self.client.post(&url))
             .json(&body)
             .send()
             .map_err(|e| self.friendly(&e))?;
@@ -151,7 +165,7 @@ impl PracticeApi {
         T: serde::de::DeserializeOwned,
     {
         let url = format!("{}{}", self.base_url, path);
-        let response = self.client.post(&url).send().map_err(|e| self.friendly(&e))?;
+        let response = self.authed(self.client.post(&url)).send().map_err(|e| self.friendly(&e))?;
         Self::check(response)
     }
 
@@ -160,7 +174,7 @@ impl PracticeApi {
         T: serde::de::DeserializeOwned,
     {
         let url = format!("{}{}", self.base_url, path);
-        let response = self.client.get(&url).send().map_err(|e| self.friendly(&e))?;
+        let response = self.authed(self.client.get(&url)).send().map_err(|e| self.friendly(&e))?;
         Self::check(response)
     }
 
@@ -344,7 +358,7 @@ mod tests {
     fn near_silent_takes_never_reach_the_api() {
         // Base URL points nowhere: if the guard failed, run_flow would
         // emit an "error" (cannot reach) instead of "no-speech".
-        let api = PracticeApi::new("http://127.0.0.1:1/api/v1").unwrap();
+        let api = PracticeApi::new("http://127.0.0.1:1/api/v1", "").unwrap();
         // RefCell: run_flow takes &dyn Fn, and a closure mutating a
         // captured Vec would be FnMut, which does not coerce to Fn.
         let seen = std::cell::RefCell::new(Vec::new());

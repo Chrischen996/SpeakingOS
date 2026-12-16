@@ -5,21 +5,14 @@ import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { EnergyVad, rmsDbfs, SILENCE_DBFS } from '@speakingos/shared';
 import { AppHeader } from '../../../../components/app-header';
+import { apiJson } from '../../../../lib/api';
 
 type Step = 'record' | 'transcribing' | 'transcript' | 'assessing' | 'feedback';
 type Feedback = { bandScore: number; grammarScore: number; vocabularyScore: number; fluencyScore: number; coherenceScore: number; band7Version: string };
 type Session = { status: string; transcript?: { rawText: string; editedText?: string }; feedback?: Feedback; error?: { message: string } };
 
-const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:3001/api/v1';
-
 function formatTimer(seconds: number) {
   return `${Math.floor(seconds / 60).toString().padStart(2, '0')}:${(seconds % 60).toString().padStart(2, '0')}`;
-}
-
-async function request<T>(path: string, options?: RequestInit): Promise<T> {
-  const response = await fetch(`${apiBase}${path}`, { ...options, headers: { 'Content-Type': 'application/json', ...(options?.headers ?? {}) } });
-  if (!response.ok) throw new Error((await response.text()) || `Request failed (${response.status})`);
-  return response.json() as Promise<T>;
 }
 
 function PracticeSessionContent() {
@@ -81,7 +74,7 @@ function PracticeSessionContent() {
 
   async function waitForSession(id: string, target: 'transcribed' | 'completed') {
     for (let attempt = 0; attempt < 60; attempt += 1) {
-      const session = await request<Session>(`/practice/sessions/${id}`);
+      const session = await apiJson<Session>(`/practice/sessions/${id}`);
       if (session.status === 'failed') throw new Error(session.error?.message ?? 'Processing failed');
       if (target === 'transcribed' && session.status === 'transcribed' && session.transcript) return session;
       if (target === 'completed' && session.status === 'completed' && session.feedback) return session;
@@ -92,10 +85,10 @@ function PracticeSessionContent() {
 
   async function uploadRecording(blob: Blob, id: string) {
     setStep('transcribing');
-    const upload = await request<{ uploadUrl: string; storageKey: string }>(`/practice/sessions/${id}/upload-url`, { method: 'POST' });
+    const upload = await apiJson<{ uploadUrl: string; storageKey: string }>(`/practice/sessions/${id}/upload-url`, { method: 'POST' });
     const uploadResponse = await fetch(upload.uploadUrl, { method: 'PUT', headers: { 'Content-Type': blob.type || 'audio/webm' }, body: blob });
     if (!uploadResponse.ok) throw new Error(`Audio upload failed (${uploadResponse.status})`);
-    await request(`/practice/sessions/${id}/audio/complete`, {
+    await apiJson(`/practice/sessions/${id}/audio/complete`, {
       method: 'POST', body: JSON.stringify({ storageKey: upload.storageKey, mimeType: blob.type || 'audio/webm', sizeBytes: blob.size, durationMs: Math.max(elapsedSeconds * 1000, 5_000) }),
     });
     const completed = await waitForSession(id, 'transcribed');
@@ -107,7 +100,7 @@ function PracticeSessionContent() {
     try {
       if (!questionId) throw new Error('A practice question is required. Return to Today and start again.');
       setError(undefined);
-      const created = sessionId ? { sessionId } : await request<{ sessionId: string }>('/practice/sessions', { method: 'POST', body: JSON.stringify({ questionId }) });
+      const created = sessionId ? { sessionId } : await apiJson<{ sessionId: string }>('/practice/sessions', { method: 'POST', body: JSON.stringify({ questionId }) });
       setSessionId(created.sessionId);
       const activeStream = await navigator.mediaDevices.getUserMedia({ audio: true });
       stream.current = activeStream;
@@ -181,8 +174,8 @@ function PracticeSessionContent() {
     if (!sessionId) return;
     try {
       setError(undefined); setStep('assessing');
-      await request(`/practice/sessions/${sessionId}/transcript`, { method: 'PATCH', body: JSON.stringify({ text: transcript, confirmed: true }) });
-      await request(`/practice/sessions/${sessionId}/assess`, { method: 'POST' });
+      await apiJson(`/practice/sessions/${sessionId}/transcript`, { method: 'PATCH', body: JSON.stringify({ text: transcript, confirmed: true }) });
+      await apiJson(`/practice/sessions/${sessionId}/assess`, { method: 'POST' });
       const completed = await waitForSession(sessionId, 'completed');
       setFeedback(completed.feedback); setStep('feedback');
     } catch (reason) {

@@ -53,8 +53,9 @@ fn set_settings(
 #[tauri::command]
 async fn get_today(state: State<'_, AppState>) -> Result<TodayQuestion, String> {
     let base_url = state.settings.lock().unwrap().api_base_url.clone();
+    let access_token = state.settings.lock().unwrap().access_token.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
-        PracticeApi::new(&base_url).and_then(|api| api.get_today())
+        PracticeApi::new(&base_url, &access_token).and_then(|api| api.get_today())
     })
     .await
     .map_err(|e| e.to_string())?;
@@ -208,7 +209,7 @@ pub fn run() {
                 .spawn(move || {
                     while let Ok(recording) = done_rx.recv() {
                         let snapshot = flow_settings.lock().unwrap().clone();
-                        match PracticeApi::new(&snapshot.api_base_url) {
+                        match PracticeApi::new(&snapshot.api_base_url, &snapshot.access_token) {
                             Ok(api) => api_client::run_flow(&api, &snapshot, recording, &|value| {
                                 flow_emit("flow:status", value)
                             }),

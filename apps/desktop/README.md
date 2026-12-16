@@ -60,9 +60,12 @@ cargo tauri build   # -> target/release/bundle/dmg/SpeakingOS_0.1.0_aarch64.dmg
 Bundle targets live in per-platform config files (`tauri.windows.conf.json`
 -> NSIS, `tauri.macos.conf.json` -> DMG), merged automatically by tauri-cli.
 
-Settings (API base URL, optional question ID, auto-assess toggle) live in
+Settings (API base URL, access token, optional question ID, auto-assess
+toggle) live in
 the window and persist to `%APPDATA%\SpeakingOS\settings.json` on Windows
-(`~/Library/Application Support/SpeakingOS/settings.json` on macOS). The
+(`~/Library/Application Support/SpeakingOS/settings.json` on macOS). Paste a
+JWT access token (from POST /auth/login) into Settings; it expires after
+30 days. The
 in-window record button works like the web recorder (click to
 start/finish); the global hotkey works with the window hidden in the tray.
 

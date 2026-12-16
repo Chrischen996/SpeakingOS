@@ -15,6 +15,8 @@ use std::path::PathBuf;
 pub struct DesktopSettings {
     /// SpeakingOS API base, including the /api/v1 prefix.
     pub api_base_url: String,
+    /// Bearer access token (from POST /auth/login); empty = send no header.
+    pub access_token: String,
     /// Empty = today's question (from GET /practice/today).
     pub question_id: String,
     /// Confirm the transcript as-is and assess automatically after a take.
@@ -26,6 +28,7 @@ impl Default for DesktopSettings {
         DesktopSettings {
             api_base_url: "http://localhost:3001/api/v1".to_string(),
             question_id: String::new(),
+            access_token: String::new(),
             auto_assess: true,
         }
     }
@@ -38,6 +41,7 @@ pub fn normalize_settings(input: DesktopSettings) -> Result<DesktopSettings, Str
     let mut s = input;
     s.api_base_url = s.api_base_url.trim().trim_end_matches('/').to_string();
     s.question_id = s.question_id.trim().to_string();
+    s.access_token = s.access_token.trim().to_string();
     if !(s.api_base_url.starts_with("http://") || s.api_base_url.starts_with("https://"))
         || !s.api_base_url.contains("://")
     {
@@ -117,6 +121,7 @@ mod tests {
         assert_eq!(s.api_base_url, "http://localhost:3001/api/v1");
         assert!(s.question_id.is_empty());
         assert!(s.auto_assess);
+        assert!(s.access_token.is_empty());
     }
 
     #[test]
@@ -124,12 +129,14 @@ mod tests {
         let s = normalize_settings(DesktopSettings {
             api_base_url: "http://localhost:3001/api/v1///".to_string(),
             question_id: "  q-1 ".to_string(),
+            access_token: "  tok ".to_string(),
             auto_assess: false,
         })
         .unwrap();
         assert_eq!(s.api_base_url, "http://localhost:3001/api/v1");
         assert_eq!(s.question_id, "q-1");
         assert!(!s.auto_assess);
+        assert_eq!(s.access_token, "tok");
     }
 
     #[test]

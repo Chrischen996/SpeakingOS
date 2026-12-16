@@ -135,12 +135,14 @@ async function loadToday() {
 async function initSettingsForm() {
   const apiInput = $('setting-api-base');
   const questionInput = $('setting-question-id');
+  const tokenInput = $('setting-access-token');
   const autoAssessInput = $('setting-auto-assess');
   const settingsStatus = $('setting-status');
 
   const current = await invoke('get_settings');
   apiInput.value = current.apiBaseUrl;
   questionInput.value = current.questionId;
+  tokenInput.value = current.accessToken ?? '';
   autoAssessInput.checked = current.autoAssess;
 
   $('setting-save').addEventListener('click', async () => {
@@ -149,6 +151,7 @@ async function initSettingsForm() {
         settings: {
           apiBaseUrl: apiInput.value,
           questionId: questionInput.value,
+          accessToken: tokenInput.value.trim(),
           autoAssess: autoAssessInput.checked,
         },
       });

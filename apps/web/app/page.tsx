@@ -1,17 +1,29 @@
 import Link from 'next/link';
+import { cookies } from 'next/headers';
+import { redirect } from 'next/navigation';
 import { AppHeader } from '../components/app-header';
 
-async function getTodayPractice() {
+type TodayPractice = {
+  date: string;
+  newQuestion: { questionId: string; content: string; topic: string; difficulty: string; alreadyCompleted: boolean };
+  dueReviews: unknown[];
+};
+
+async function getTodayPractice(): Promise<TodayPractice> {
+  const token = (await cookies()).get('sos_token')?.value;
+  if (!token) redirect('/login');
   const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:3001/api/v1';
+  let res: Response | undefined;
   try {
-    const res = await fetch(`${apiBase}/practice/today`, { cache: 'no-store' });
-    if (!res.ok) throw new Error(`API returned ${res.status}`);
-    return res.json() as Promise<{
-      date: string;
-      newQuestion: { questionId: string; content: string; topic: string; difficulty: string; alreadyCompleted: boolean };
-      dueReviews: unknown[];
-    }>;
+    res = await fetch(`${apiBase}/practice/today`, {
+      cache: 'no-store',
+      headers: { Authorization: `Bearer ${token}` },
+    });
   } catch {
+    res = undefined;
+  }
+  if (res?.status === 401) redirect('/login');
+  if (!res?.ok) {
     return {
       date: new Date().toISOString().slice(0, 10),
       newQuestion: {
@@ -24,8 +36,8 @@ async function getTodayPractice() {
       dueReviews: [],
     };
   }
+  return res.json() as Promise<TodayPractice>;
 }
-
 export default async function HomePage() {
   const today = await getTodayPractice();
 

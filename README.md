@@ -77,6 +77,17 @@ The STT adapters, energy VAD, and utterance guards are adapted from
 Skydive contributors) — see the headers in `apps/worker/src/tools/speech/`
 and `packages/shared/src/audio/`.
 
+## Authentication
+
+The API uses bearer JWTs (`JWT_ACCESS_SECRET` / `JWT_REFRESH_SECRET` in
+`.env`; placeholder values are refused in production). Register or log in
+via `POST /auth/register` / `POST /auth/login` (token rotation at
+`POST /auth/refresh`); the practice, memory, review, and dashboard
+endpoints require the access token. The web app keeps it in a cookie and
+redirects to `/login` when missing; the desktop client takes it in
+Settings. Local seed demo account: `demo@speakingos.local` /
+`demo-password` (development only).
+
 ## Desktop client (Windows + macOS)
 
 `apps/desktop` is a Rust/Tauri app for Windows and macOS (following
