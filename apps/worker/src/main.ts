@@ -4,10 +4,9 @@ import { QueueEvents, Worker } from 'bullmq';
 import { config } from 'dotenv';
 import { fileURLToPath } from 'node:url';
 import { FakeAssessmentAgent } from './agents/fake-assessment.agent.js';
-import { FakeSpeechTool } from './tools/fake-speech.tool.js';
 import { LlmAssessmentAgent, type AssessmentAgent } from './agents/llm-assessment.agent.js';
-import { OpenAiSpeechTool, type SpeechTool } from './tools/openai-speech.tool.js';
 import { createLlmClient } from './tools/llm/index.js';
+import { createSpeechTool, type SpeechTool } from './tools/speech/index.js';
 
 config({ path: fileURLToPath(new URL('../../../.env', import.meta.url)) });
 
@@ -19,7 +18,8 @@ const connection = {
 };
 
 const prisma = new PrismaClient();
-const speechTool: SpeechTool = process.env.SPEECH_PROVIDER === 'openai' ? new OpenAiSpeechTool() : new FakeSpeechTool();
+// SPEECH_PROVIDER spec (vendor[:model]); unset means the fake. See tools/speech/index.ts.
+const speechTool: SpeechTool = createSpeechTool();
 const llmProvider = process.env.LLM_PROVIDER ?? 'fake';
 const assessmentAgent: AssessmentAgent =
   llmProvider === 'fake' ? new FakeAssessmentAgent() : new LlmAssessmentAgent(createLlmClient(llmProvider));
@@ -62,7 +62,8 @@ workers.push(
         const result = await speechTool.transcribe({
           storageKey: session.mediaAsset.storageKey,
           mimeType: session.mediaAsset.mimeType,
-          language: 'en',
+          language: process.env.SPEECH_LANGUAGE ?? 'en',
+          durationMs: session.mediaAsset.durationMs ?? undefined,
         });
         await prisma.$transaction([
           prisma.answer.upsert({
@@ -283,4 +284,7 @@ async function shutdown() {
 process.once('SIGINT', () => void shutdown().then(() => process.exit(0)));
 process.once('SIGTERM', () => void shutdown().then(() => process.exit(0)));
 
-console.log('SpeakingOS worker started. Queues: stt, assessment, memory, review');
+console.log(
+  `SpeakingOS worker started. Queues: stt, assessment, memory, review. ` +
+    `STT: ${speechTool.provider}${speechTool.model ? `:${speechTool.model}` : ''}`,
+);

@@ -1,16 +1,19 @@
 import { PrismaClient } from '@prisma/client';
 import { createHash } from 'node:crypto';
+import * as bcrypt from 'bcryptjs';
 
 const prisma = new PrismaClient();
 const demoUserId = '00000000-0000-0000-0000-000000000001';
 
+const demoPasswordHash = await bcrypt.hash('demo-password', 10);
+
 await prisma.user.upsert({
   where: { id: demoUserId },
-  update: {},
+  update: { passwordHash: demoPasswordHash },
   create: {
     id: demoUserId,
     email: 'demo@speakingos.local',
-    passwordHash: 'development-only-demo-user',
+    passwordHash: demoPasswordHash,
     targetBand: 7,
     timezone: 'Asia/Shanghai',
     onboardingStatus: 'done',

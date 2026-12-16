@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SpeakingOS</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header>
+      <h1>SpeakingOS</h1>
+      <p id="hotkey-hint" class="hint">Hold Ctrl+Space anywhere to record an answer. Release to submit.</p>
+    </header>
+
+    <section class="question-card">
+      <p class="label">Today&apos;s question</p>
+      <p id="question">Loading…</p>
+    </section>
+
+    <section class="recorder">
+      <button id="record-button" type="button">Start recording</button>
+      <div class="level-meter" aria-hidden="true"><span id="level-fill" class="level-meter__fill"></span></div>
+      <p id="status" role="status" aria-live="polite">Ready. Suggested answer time: 30–45 seconds.</p>
+    </section>
+
+    <section id="result" class="result" hidden>
+      <p class="label" id="result-label">Transcript</p>
+      <p id="result-text"></p>
+      <div id="feedback" hidden>
+        <p class="band">Estimated band <strong id="band-score"></strong></p>
+        <ul id="score-list"></ul>
+        <p class="label">Band 7 version</p>
+        <blockquote id="band7"></blockquote>
+      </div>
+    </section>
+
+    <details class="settings">
+      <summary>Settings</summary>
+      <label>
+        API base URL
+        <input id="setting-api-base" type="url" spellcheck="false" />
+      </label>
+      <label>
+        Question ID <span class="hint">(blank = today&apos;s question)</span>
+        <input id="setting-question-id" type="text" spellcheck="false" />
+      </label>
+      <label>
+        Access token <span class="hint">(from web login; expires after 30 days)</span>
+        <input id="setting-access-token" type="password" spellcheck="false" autocomplete="off" />
+      </label>
+      <label class="checkbox">
+        <input id="setting-auto-assess" type="checkbox" />
+        Confirm transcript and assess automatically after push-to-talk
+      </label>
+      <button id="setting-save" type="button">Save settings</button>
+      <p id="setting-status" class="hint"></p>
+    </details>
+
+    <script src="./app.js" defer></script>
+  </body>
+</html>

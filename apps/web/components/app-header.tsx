@@ -1,7 +1,8 @@
 import Link from 'next/link';
+import { SignOutButton } from './sign-out-button';
 
 type AppHeaderProps = {
-  active: 'today' | 'practice';
+  active: 'today' | 'practice' | 'review' | 'memory' | 'dashboard';
 };
 
 export function AppHeader({ active }: AppHeaderProps) {
@@ -23,12 +24,21 @@ export function AppHeader({ active }: AppHeaderProps) {
           >
             Practice
           </Link>
+          <Link className={active === 'review' ? 'primary-nav__link is-active' : 'primary-nav__link'} href="/review">
+            Review
+          </Link>
+          <Link className={active === 'memory' ? 'primary-nav__link is-active' : 'primary-nav__link'} href="/memory">
+            Memory
+          </Link>
+          <Link className={active === 'dashboard' ? 'primary-nav__link is-active' : 'primary-nav__link'} href="/dashboard">
+            Progress
+          </Link>
         </nav>
 
         <div className="profile-summary">
           <span className="profile-summary__label">Target</span>
           <strong>Band 7.0</strong>
-          <span className="profile-summary__avatar" aria-hidden="true">D</span>
+          <SignOutButton />
         </div>
       </div>
     </header>

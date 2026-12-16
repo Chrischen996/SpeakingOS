@@ -1,19 +1,19 @@
 import { Controller, Get } from '@nestjs/common';
+import { CurrentUser } from '../auth/current-user.decorator.js';
+import type { AuthUser } from '../auth/auth.guard.js';
+import { DashboardService } from './dashboard.service.js';
 
 @Controller('dashboard')
 export class DashboardController {
+  constructor(private readonly dashboardService: DashboardService) {}
+
   @Get('summary')
-  summary() {
-    return {
-      streakDays: 0,
-      recentBand: null,
-      weakTopics: [],
-      dueReviews: 0,
-    };
+  summary(@CurrentUser() user: AuthUser) {
+    return this.dashboardService.getSummary(user.id);
   }
 
   @Get('progress')
-  progress() {
-    return { points: [] };
+  progress(@CurrentUser() user: AuthUser) {
+    return this.dashboardService.getProgress(user.id);
   }
 }

@@ -3,6 +3,7 @@ node_modules/
 
 # build outputs
 dist/
+dist-installer/
 .next/
 out/
 coverage/
@@ -31,3 +32,4 @@ yarn-error.log*
 
 # local infra volumes
 infra/compose/data/
+target/

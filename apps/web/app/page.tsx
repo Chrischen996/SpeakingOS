@@ -1,17 +1,30 @@
 import Link from 'next/link';
+import { cookies } from 'next/headers';
+import { redirect } from 'next/navigation';
 import { AppHeader } from '../components/app-header';
+import { serverApiJson, type DashboardSummary } from '../lib/server-api';
 
-async function getTodayPractice() {
+type TodayPractice = {
+  date: string;
+  newQuestion: { questionId: string; content: string; topic: string; difficulty: string; alreadyCompleted: boolean };
+  dueReviews: unknown[];
+};
+
+async function getTodayPractice(): Promise<TodayPractice> {
+  const token = (await cookies()).get('sos_token')?.value;
+  if (!token) redirect('/login');
   const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:3001/api/v1';
+  let res: Response | undefined;
   try {
-    const res = await fetch(`${apiBase}/practice/today`, { cache: 'no-store' });
-    if (!res.ok) throw new Error(`API returned ${res.status}`);
-    return res.json() as Promise<{
-      date: string;
-      newQuestion: { questionId: string; content: string; topic: string; difficulty: string; alreadyCompleted: boolean };
-      dueReviews: unknown[];
-    }>;
+    res = await fetch(`${apiBase}/practice/today`, {
+      cache: 'no-store',
+      headers: { Authorization: `Bearer ${token}` },
+    });
   } catch {
+    res = undefined;
+  }
+  if (res?.status === 401) redirect('/login');
+  if (!res?.ok) {
     return {
       date: new Date().toISOString().slice(0, 10),
       newQuestion: {
@@ -24,10 +37,14 @@ async function getTodayPractice() {
       dueReviews: [],
     };
   }
+  return res.json() as Promise<TodayPractice>;
 }
-
 export default async function HomePage() {
   const today = await getTodayPractice();
+  const summary = await serverApiJson<DashboardSummary>('/dashboard/summary');
+  const fluencyScore = summary?.latestScores?.fluencyScore ?? 6.0;
+  const vocabularyScore = summary?.latestScores?.vocabularyScore ?? 6.5;
+  const coherenceScore = summary?.latestScores?.coherenceScore ?? 6.5;
 
   return (
     <>
@@ -48,15 +65,15 @@ export default async function HomePage() {
         <section className="metric-strip" aria-label="Learning summary">
           <div className="metric">
             <span className="metric__label">Current streak</span>
-            <span className="metric__value">1 <small>day</small></span>
+            <span className="metric__value">{summary?.streakDays ?? 1} <small>day</small></span>
           </div>
           <div className="metric">
             <span className="metric__label">Latest estimate</span>
-            <span className="metric__value">6.5 <small>band</small></span>
+            <span className="metric__value">{summary?.recentBand ?? '—'} <small>band</small></span>
           </div>
           <div className="metric">
             <span className="metric__label">Weekly answers</span>
-            <span className="metric__value">3 <small>of 7</small></span>
+            <span className="metric__value">{summary?.weeklyAnswers ?? 3} <small>of 7</small></span>
           </div>
           <div className="metric">
             <span className="metric__label">Due reviews</span>
@@ -100,13 +117,13 @@ export default async function HomePage() {
           </div>
           <div>
             <div className="focus-item">
-              <span>Fluency</span><span className="focus-track"><span className="focus-fill" style={{ width: '67%' }} /></span><strong>6.0</strong>
+              <span>Fluency</span><span className="focus-track"><span className="focus-fill" style={{ width: `${Math.round((fluencyScore / 9) * 100)}%` }} /></span><strong>{fluencyScore.toFixed(1)}</strong>
             </div>
             <div className="focus-item">
-              <span>Vocabulary</span><span className="focus-track"><span className="focus-fill" style={{ width: '72%' }} /></span><strong>6.5</strong>
+              <span>Vocabulary</span><span className="focus-track"><span className="focus-fill" style={{ width: `${Math.round((vocabularyScore / 9) * 100)}%` }} /></span><strong>{vocabularyScore.toFixed(1)}</strong>
             </div>
             <div className="focus-item">
-              <span>Coherence</span><span className="focus-track"><span className="focus-fill" style={{ width: '72%' }} /></span><strong>6.5</strong>
+              <span>Coherence</span><span className="focus-track"><span className="focus-fill" style={{ width: `${Math.round((coherenceScore / 9) * 100)}%` }} /></span><strong>{coherenceScore.toFixed(1)}</strong>
             </div>
           </div>
         </section>

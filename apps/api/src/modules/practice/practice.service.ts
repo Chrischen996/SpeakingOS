@@ -6,8 +6,6 @@ import { createHash } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { createPresignedPutUrl } from './object-storage.js';
 
-const demoUserId = '00000000-0000-0000-0000-000000000001';
-
 function dateInTimezone(timezone: string) {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: timezone,
@@ -31,8 +29,8 @@ export class PracticeService {
     private readonly prisma: PrismaService,
   ) {}
 
-  async getTodayPractice() {
-    const user = await this.getDemoUser();
+  async getTodayPractice(userId: string) {
+    const user = await this.getUser(userId);
     const date = dateInTimezone(user.timezone);
     const practiceDate = databaseDate(date);
     const existingSession = await this.prisma.practiceSession.findUnique({
@@ -75,8 +73,8 @@ export class PracticeService {
     };
   }
 
-  async createSession(questionId: string) {
-    const user = await this.getDemoUser();
+  async createSession(userId: string, questionId: string) {
+    const user = await this.getUser(userId);
     const question = await this.prisma.question.findFirst({
       where: { id: questionId, active: true, part: 'part1' },
     });
@@ -94,8 +92,8 @@ export class PracticeService {
     return { sessionId: session.id, questionId: session.questionId, status: session.status };
   }
 
-  async createUploadUrl(sessionId: string) {
-    const session = await this.getOwnedSession(sessionId);
+  async createUploadUrl(userId: string, sessionId: string) {
+    const session = await this.getOwnedSession(userId, sessionId);
     if (['transcript_confirmed', 'assessing', 'assessed', 'memory_saved', 'review_scheduled', 'completed'].includes(session.status)) {
       throw new ConflictException('Audio cannot be replaced after the transcript is confirmed');
     }
@@ -109,11 +107,11 @@ export class PracticeService {
     };
   }
 
-  async completeAudio(sessionId: string, input: unknown) {
+  async completeAudio(userId: string, sessionId: string, input: unknown) {
     const parsed = confirmAudioUploadRequestSchema.safeParse(input);
     if (!parsed.success) throw new BadRequestException(parsed.error.flatten());
     const body = parsed.data;
-    const session = await this.getOwnedSession(sessionId);
+    const session = await this.getOwnedSession(userId, sessionId);
     if (['transcript_confirmed', 'assessing', 'assessed', 'memory_saved', 'review_scheduled', 'completed'].includes(session.status)) {
       throw new ConflictException('Audio cannot be replaced after the transcript is confirmed');
     }
@@ -140,9 +138,9 @@ export class PracticeService {
     return { sessionId, status: 'transcribing' };
   }
 
-  async getSession(sessionId: string) {
+  async getSession(userId: string, sessionId: string) {
     const session = await this.prisma.practiceSession.findFirst({
-      where: { id: sessionId, userId: demoUserId },
+      where: { id: sessionId, userId },
       include: { question: true, mediaAsset: true, answer: { include: { feedback: true } } },
     });
     if (!session) throw new NotFoundException('Practice session not found');
@@ -185,11 +183,11 @@ export class PracticeService {
     };
   }
 
-  async confirmTranscript(sessionId: string, input: unknown) {
+  async confirmTranscript(userId: string, sessionId: string, input: unknown) {
     const parsed = updateTranscriptRequestSchema.safeParse(input);
     if (!parsed.success) throw new BadRequestException(parsed.error.flatten());
     const body = parsed.data;
-    const session = await this.getOwnedSession(sessionId);
+    const session = await this.getOwnedSession(userId, sessionId);
     if (session.status === 'transcript_confirmed') {
       return { sessionId, status: session.status, transcript: { editedText: body.text, confirmed: true } };
     }
@@ -205,8 +203,8 @@ export class PracticeService {
     return { sessionId, status: 'transcript_confirmed', transcript: { editedText: body.text, confirmed: true } };
   }
 
-  async enqueueAssessment(sessionId: string) {
-    const session = await this.getOwnedSession(sessionId);
+  async enqueueAssessment(userId: string, sessionId: string) {
+    const session = await this.getOwnedSession(userId, sessionId);
     if (['assessing', 'assessed', 'memory_saved', 'review_scheduled', 'completed'].includes(session.status)) {
       return { sessionId, status: session.status };
     }
@@ -228,14 +226,14 @@ export class PracticeService {
     return { sessionId, status: 'assessing' };
   }
 
-  private async getDemoUser() {
-    const user = await this.prisma.user.findUnique({ where: { id: demoUserId } });
-    if (!user) throw new NotFoundException('Demo user is missing; run the Prisma seed command');
+  private async getUser(userId: string) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) throw new NotFoundException('User not found');
     return user;
   }
 
-  private async getOwnedSession(sessionId: string) {
-    const session = await this.prisma.practiceSession.findFirst({ where: { id: sessionId, userId: demoUserId } });
+  private async getOwnedSession(userId: string, sessionId: string) {
+    const session = await this.prisma.practiceSession.findFirst({ where: { id: sessionId, userId } });
     if (!session) throw new NotFoundException('Practice session not found');
     return session;
   }
