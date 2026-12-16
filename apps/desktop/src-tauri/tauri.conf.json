@@ -23,7 +23,6 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"],
-    "icon": ["../assets/icon.ico", "../assets/icon.png"]
+    "icon": ["../assets/icon.ico", "../assets/icon.icns", "../assets/icon.png"]
   }
 }

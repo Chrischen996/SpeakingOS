@@ -31,3 +31,8 @@ features = [
     "Win32_System_Threading",
     "Win32_UI_WindowsAndMessaging",
 ]
+
+# macOS global hotkey (Carbon hotkeys, no Accessibility permission)
+# via Tauri's official plugin; only linked into macOS builds.
+[target.'cfg(target_os = "macos")'.dependencies]
+tauri-plugin-global-shortcut = "2"

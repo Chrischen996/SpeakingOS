@@ -13,7 +13,7 @@ This repository is organized as an npm monorepo:
 ```text
 apps/
   web/      # Next.js 15 desktop web app
-  desktop/  # Rust/Tauri Windows client: push-to-talk (Ctrl+Space) voice answers
+  desktop/  # Rust/Tauri desktop client (Windows + macOS): push-to-talk voice answers
   api/      # NestJS REST + OpenAPI API
   worker/   # BullMQ background workers
 packages/
@@ -77,16 +77,17 @@ The STT adapters, energy VAD, and utterance guards are adapted from
 Skydive contributors) — see the headers in `apps/worker/src/tools/speech/`
 and `packages/shared/src/audio/`.
 
-## Windows desktop client
+## Desktop client (Windows + macOS)
 
-`apps/desktop` is a Rust/Tauri app for Windows (built first, before other
-platforms, following open-skydive's Windows-client stack): a global
-Ctrl+Space hook plus push-to-talk recording (cpal/WASAPI mic, energy VAD
-guarding silence) uploads today's answer to the API on release, and the
-transcript/assessment comes back in the window. It hides to the tray and
-keeps listening. On Windows: `cargo test` / `cargo run` in
-`apps/desktop/src-tauri`, `cargo tauri build` for the NSIS installer.
-Details in [`apps/desktop/README.md`](apps/desktop/README.md).
+`apps/desktop` is a Rust/Tauri app for Windows and macOS (following
+open-skydive's Windows-client stack): a global Ctrl+Space hotkey plus
+push-to-talk recording (cpal mic, energy VAD guarding silence) uploads
+today's answer to the API on release, and the transcript/assessment
+comes back in the window. It hides to the tray and keeps listening.
+Develop with `cargo test` / `cargo run` in `apps/desktop/src-tauri`;
+the GitHub Actions `desktop` workflow builds the Windows NSIS installer
+and an Apple Silicon DMG on every relevant push. Details in
+[`apps/desktop/README.md`](apps/desktop/README.md).
 
 ## Design document
 

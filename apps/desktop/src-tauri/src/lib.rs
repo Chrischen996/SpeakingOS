@@ -97,6 +97,22 @@ fn show_main_window(app: &tauri::AppHandle) {
     }
 }
 
+/// macOS: register the Ctrl+Space push-to-talk chord with the
+/// global-shortcut plugin (its event handler is installed in `run()`).
+#[cfg(target_os = "macos")]
+fn register_mac_hotkey(app: &tauri::App, emit: &EventFn) {
+    use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut};
+
+    let chord = Shortcut::new(Some(Modifiers::CONTROL), Code::Space);
+    match app.handle().global_shortcut().register(chord) {
+        Ok(()) => emit("hotkey:mode", serde_json::json!({ "mode": "hook" })),
+        Err(message) => emit(
+            "hotkey:mode",
+            serde_json::json!({ "mode": "none", "message": message.to_string() }),
+        ),
+    }
+}
+
 fn build_tray(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let open = MenuItem::with_id(app, "open", "Open recorder", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit SpeakingOS", true, None::<&str>)?;
@@ -139,7 +155,44 @@ pub fn run() {
         recorder_tx: rec_cmd_tx,
     };
 
-    tauri::Builder::default()
+    let mut builder = tauri::Builder::default();
+
+    // macOS global push-to-talk: Carbon hotkeys via the official
+    // global-shortcut plugin (pressed/released map to start/stop; Esc is
+    // registered only while a take runs, for cancel). Windows uses the
+    // WH_KEYBOARD_LL hook in win_hook.rs instead.
+    #[cfg(target_os = "macos")]
+    {
+        use tauri_plugin_global_shortcut::{
+            Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState,
+        };
+        let tx = hook_rec_tx.clone();
+        builder = builder.plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(move |app, shortcut, event| {
+                    let chord = Shortcut::new(Some(Modifiers::CONTROL), Code::Space);
+                    let esc = Shortcut::new(None, Code::Escape);
+                    if *shortcut == esc && event.state() == ShortcutState::Pressed {
+                        let _ = tx.send(RecorderCmd::Cancel);
+                        let _ = app.global_shortcut().unregister(esc);
+                    } else if *shortcut == chord {
+                        match event.state() {
+                            ShortcutState::Pressed => {
+                                let _ = tx.send(RecorderCmd::Start { by: StartedBy::Hotkey });
+                                let _ = app.global_shortcut().register(esc);
+                            }
+                            ShortcutState::Released => {
+                                let _ = tx.send(RecorderCmd::Stop);
+                                let _ = app.global_shortcut().unregister(esc);
+                            }
+                        }
+                    }
+                })
+                .build(),
+        );
+    }
+
+    builder
         .manage(state)
         .setup(move |app| {
             let handle = app.handle().clone();
@@ -205,6 +258,9 @@ pub fn run() {
                         .ok();
                 }
                 Ok(None) => {
+                    // On macOS the global-shortcut plugin reports the
+                    // mode after registering the chord (below).
+                    #[cfg(not(target_os = "macos"))]
                     emit(
                         "hotkey:mode",
                         serde_json::json!({ "mode": "none" }),
@@ -218,6 +274,9 @@ pub fn run() {
                     );
                 }
             }
+
+            #[cfg(target_os = "macos")]
+            register_mac_hotkey(app, &emit);
 
             build_tray(app)?;
             Ok(())

@@ -1,12 +1,14 @@
-name: desktop-windows
+name: desktop
 
-# Compile gate + installer for the Rust/Tauri Windows client.
-# `cargo test` builds the whole crate (including the Windows hook) and
-# runs the platform-neutral core tests; `cargo tauri build` produces the
-# NSIS installer.
+# Compile gate + installers for the Rust/Tauri desktop client.
+# Windows: `cargo test` builds the whole crate (including the keyboard
+# hook) and runs the platform-neutral core tests; `cargo tauri build`
+# produces the NSIS installer. macOS: same, on an Apple Silicon runner,
+# producing an unsigned .dmg (also type-checks the macOS-only hotkey
+# plugin code).
 #
-# Both cargo steps tee their output to a log; on failure a diagnostic
-# step re-emits the first error lines as `::error::` annotations (the
+# Cargo steps tee their output to a log; on failure a diagnostic step
+# re-emits the first error lines as `::error::` annotations (the
 # check-runs annotations API stays readable where raw job logs are not
 # fetchable from every environment).
 on:
@@ -20,7 +22,7 @@ on:
       - ".github/workflows/desktop-windows.yml"
 
 jobs:
-  test-and-build:
+  windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -39,6 +41,7 @@ jobs:
 
       # tauri-cli must run from the project root (the folder containing
       # src-tauri/); there is no --manifest-path flag for `tauri build`.
+      # Bundle targets come from tauri.windows.conf.json.
       - name: Build NSIS installer
         working-directory: apps/desktop
         shell: pwsh
@@ -70,4 +73,49 @@ jobs:
         with:
           name: speakingos-setup
           path: apps/desktop/src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust (stable)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Unit tests
+        run: |
+          set -o pipefail
+          cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml 2>&1 | tee cargo-test.log
+
+      - name: Install Tauri CLI
+        run: cargo install tauri-cli --version "^2" --locked
+
+      # Bundle targets and macOS Info.plist come from
+      # tauri.macos.conf.json (merged automatically by tauri-cli).
+      - name: Build DMG installer
+        working-directory: apps/desktop
+        run: |
+          set -o pipefail
+          cargo tauri build --ci 2>&1 | tee "${{ github.workspace }}/cargo-build.log"
+
+      - name: Surface first cargo errors as annotations
+        if: failure()
+        run: |
+          count=0
+          for f in cargo-test.log cargo-build.log; do
+            [ -f "$f" ] || continue
+            while IFS= read -r line; do
+              [ "$count" -ge 25 ] && break 2
+              echo "::error::${line//::/:}"
+              count=$((count+1))
+            done < <(grep -A3 -E '^error(\[|:)|FAILED|panicked at|failures:' "$f" || true)
+          done
+          true
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: speakingos-setup-macos
+          path: apps/desktop/src-tauri/target/release/bundle/dmg/*.dmg
           if-no-files-found: error
