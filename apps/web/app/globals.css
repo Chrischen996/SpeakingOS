@@ -636,6 +636,23 @@ textarea:focus-visible {
   50% { transform: scale(0.78); opacity: 0.72; }
 }
 
+.level-meter {
+  width: min(280px, 70%);
+  height: 8px;
+  margin: 2px 0 18px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--line);
+}
+
+.level-meter__fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--record);
+  transition: width 0.12s linear;
+}
+
 .recording-stage h2 {
   margin: 0;
   font-size: 21px;

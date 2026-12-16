@@ -1,0 +1,33 @@
+[package]
+name = "speakingos-desktop"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.77"
+description = "SpeakingOS for Windows: hold Ctrl+Space anywhere, answer today's IELTS question by voice, get transcribed and assessed."
+license = "MIT"
+
+[lib]
+name = "speakingos_desktop"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon", "image"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+cpal = "0.15"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls"] }
+
+# Microsoft's Windows API projection, exact-pinned (same version the
+# open-skydive Windows client checks against). Only the features the
+# keyboard hook needs.
+[target.'cfg(windows)'.dependencies.windows]
+version = "=0.101.0"
+features = [
+    "Win32_Foundation",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Threading",
+    "Win32_UI_WindowsAndMessaging",
+]

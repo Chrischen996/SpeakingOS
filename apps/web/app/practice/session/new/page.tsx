@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
+import { EnergyVad, rmsDbfs, SILENCE_DBFS } from '@speakingos/shared';
 import { AppHeader } from '../../../../components/app-header';
 
 type Step = 'record' | 'transcribing' | 'transcript' | 'assessing' | 'feedback';
@@ -31,9 +32,16 @@ function PracticeSessionContent() {
   const [transcript, setTranscript] = useState('');
   const [feedback, setFeedback] = useState<Feedback>();
   const [error, setError] = useState<string>();
+  const [levelDb, setLevelDb] = useState(-120);
+  const [speechDetected, setSpeechDetected] = useState(false);
   const recorder = useRef<MediaRecorder | undefined>(undefined);
   const stream = useRef<MediaStream | undefined>(undefined);
   const chunks = useRef<Blob[]>([]);
+  // Voice-activity refs (port of open-skydive's EnergyVAD, see @speakingos/shared audio).
+  const audioContext = useRef<AudioContext | undefined>(undefined);
+  const meterFrame = useRef<number | undefined>(undefined);
+  const peakDb = useRef(-120);
+  const lastMeterAt = useRef(0);
 
   useEffect(() => {
     if (!isRecording) return;
@@ -41,9 +49,30 @@ function PracticeSessionContent() {
     return () => window.clearInterval(timer);
   }, [isRecording]);
 
-  useEffect(() => () => stream.current?.getTracks().forEach((track) => track.stop()), []);
+  useEffect(() => () => {
+    stream.current?.getTracks().forEach((track) => track.stop());
+    if (meterFrame.current) cancelAnimationFrame(meterFrame.current);
+    void audioContext.current?.close().catch(() => undefined);
+  }, []);
+
+  // Recording stops at 90 seconds (the timer display alone did not stop it).
+  useEffect(() => {
+    if (!isRecording || elapsedSeconds < 90) return;
+    stopLevelMeter();
+    setIsRecording(false);
+    if (recorder.current?.state !== 'inactive') recorder.current?.stop();
+  }, [elapsedSeconds, isRecording]);
+
+  function stopLevelMeter() {
+    if (meterFrame.current) cancelAnimationFrame(meterFrame.current);
+    meterFrame.current = undefined;
+    const context = audioContext.current;
+    audioContext.current = undefined;
+    void context?.close().catch(() => undefined);
+  }
 
   const wordCount = useMemo(() => transcript.trim().split(/\s+/).filter(Boolean).length, [transcript]);
+  const levelPct = Math.max(0, Math.min(100, ((levelDb + 55) / 45) * 100));
   const stageIndex = step === 'record' ? 0 : step === 'transcribing' || step === 'transcript' ? 1 : 2;
   const scoreRows = feedback ? [
     { label: 'Grammar', score: feedback.grammarScore }, { label: 'Vocabulary', score: feedback.vocabularyScore },
@@ -88,11 +117,53 @@ function PracticeSessionContent() {
       activeRecorder.ondataavailable = (event) => { if (event.data.size) chunks.current.push(event.data); };
       activeRecorder.onstop = () => {
         activeStream.getTracks().forEach((track) => track.stop());
+        stopLevelMeter();
+        // Near-silence never leaves the browser: no upload, no cloud STT bill,
+        // and no phantom "[BLANK_AUDIO]" transcript to confirm.
+        if (peakDb.current <= SILENCE_DBFS) {
+          setError('No speech was detected in that recording. Check your microphone, move closer, and try again.');
+          setIsRecording(false);
+          return;
+        }
         void uploadRecording(new Blob(chunks.current, { type: activeRecorder.mimeType || 'audio/webm' }), created.sessionId).catch((reason: unknown) => {
           setError(reason instanceof Error ? reason.message : 'Audio processing failed'); setStep('record');
         });
       };
       setElapsedSeconds(0);
+      peakDb.current = -120;
+      setLevelDb(-120);
+      setSpeechDetected(false);
+      // Live voice activity: the shared EnergyVAD (adaptive noise floor,
+      // 90 ms to open) drives the level meter and the speech-detected hint.
+      // Hangover is 3 s here, not open-skydive's 500 ms: IELTS speakers pause
+      // to think mid-answer.
+      const context = new AudioContext();
+      audioContext.current = context;
+      const source = context.createMediaStreamSource(activeStream);
+      const analyser = context.createAnalyser();
+      analyser.fftSize = 2048;
+      source.connect(analyser);
+      const vad = new EnergyVad({ rate: context.sampleRate, hangoverMs: 3000, maxUtteranceS: 90, emitSpeechPcm: false });
+      const buffer = new Float32Array(analyser.fftSize);
+      const meter = () => {
+        analyser.getFloatTimeDomainData(buffer);
+        const chunk = new Int16Array(buffer.length);
+        for (let i = 0; i < buffer.length; i += 1) {
+          chunk[i] = Math.max(-32768, Math.min(32767, Math.round(buffer[i]! * 32767)));
+        }
+        const db = rmsDbfs(chunk);
+        if (db > peakDb.current) peakDb.current = db;
+        for (const event of vad.feed(chunk)) {
+          if (event.kind === 'start') setSpeechDetected(true);
+        }
+        const now = performance.now();
+        if (now - lastMeterAt.current >= 100) {
+          lastMeterAt.current = now;
+          setLevelDb(db);
+        }
+        meterFrame.current = requestAnimationFrame(meter);
+      };
+      meterFrame.current = requestAnimationFrame(meter);
       activeRecorder.start();
       setIsRecording(true);
     } catch (reason) {
@@ -101,8 +172,9 @@ function PracticeSessionContent() {
   }
 
   function finishRecording() {
+    stopLevelMeter();
     setIsRecording(false);
-    recorder.current?.stop();
+    if (recorder.current?.state !== 'inactive') recorder.current?.stop();
   }
 
   async function confirmTranscript() {
@@ -129,7 +201,7 @@ function PracticeSessionContent() {
         </aside>
         <section className="session-panel" aria-live="polite">
           {error && <p role="alert">{error}</p>}
-          {step === 'record' && <><header className="stage-header"><div><h1>Record your answer</h1><p>Aim for one clear idea with a reason or example.</p></div><span className="stage-counter">{formatTimer(elapsedSeconds)}</span></header><div className="recording-stage"><div className={isRecording ? 'recording-stage__disc is-recording' : 'recording-stage__disc'} /><h2>{isRecording ? 'Recording in progress' : 'Ready when you are'}</h2><p>{isRecording ? 'Finish when you have answered. Recording stops at 90 seconds.' : 'Suggested answer time: 30-45 seconds.'}</p><button className={isRecording ? 'button button--secondary' : 'button button--record'} onClick={isRecording ? finishRecording : startRecording} type="button">{isRecording ? 'Finish recording' : 'Start recording'}</button></div></>}
+          {step === 'record' && <><header className="stage-header"><div><h1>Record your answer</h1><p>Aim for one clear idea with a reason or example.</p></div><span className="stage-counter">{formatTimer(elapsedSeconds)}</span></header><div className="recording-stage"><div className={isRecording ? 'recording-stage__disc is-recording' : 'recording-stage__disc'} /><h2>{isRecording ? 'Recording in progress' : 'Ready when you are'}</h2><p>{isRecording ? (speechDetected ? 'Speech detected — finish when you have answered. Recording stops at 90 seconds.' : elapsedSeconds >= 3 ? 'No speech detected yet — check your microphone and speak up.' : 'Listening… start speaking.') : 'Suggested answer time: 30-45 seconds.'}</p><div className="level-meter" aria-hidden="true"><span className="level-meter__fill" style={{ width: `${levelPct}%` }} /></div><button className={isRecording ? 'button button--secondary' : 'button button--record'} onClick={isRecording ? finishRecording : startRecording} type="button">{isRecording ? 'Finish recording' : 'Start recording'}</button></div></>}
           {step === 'transcribing' && <><header className="stage-header"><div><h1>Transcribing your answer</h1><p>Your audio was uploaded securely and is being converted to text.</p></div><span className="status-label">Processing</span></header><div className="assessment-stage"><div className="assessment-stage__inner"><div className="processing-bars" aria-hidden="true"><span /><span /><span /><span /><span /></div><h2>Preparing your transcript</h2><p>This usually takes a few seconds.</p></div></div></>}
           {step === 'transcript' && <><header className="stage-header"><div><h1>Confirm your transcript</h1><p>Assessment uses the confirmed wording below.</p></div><span className="stage-counter">{wordCount} words</span></header><div className="transcript-editor"><label htmlFor="transcript">Your answer</label><textarea id="transcript" value={transcript} onChange={(event) => setTranscript(event.target.value)} /><div className="editor-footer"><span className="word-count">Recorded length {formatTimer(Math.max(elapsedSeconds, 5))}</span><div className="stage-actions__buttons"><button className="button button--primary" disabled={!wordCount} onClick={() => void confirmTranscript()} type="button">Confirm transcript</button></div></div></div></>}
           {step === 'assessing' && <><header className="stage-header"><div><h1>Assessing your answer</h1><p>Grammar, vocabulary, fluency, and coherence.</p></div><span className="status-label">Processing</span></header><div className="assessment-stage"><div className="assessment-stage__inner"><div className="processing-bars" aria-hidden="true"><span /><span /><span /><span /><span /></div><h2>Your feedback is nearly ready</h2><p>Your confirmed response is being assessed against IELTS speaking dimensions.</p></div></div></>}

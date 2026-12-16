@@ -1,28 +1,33 @@
-import { downloadAudio } from './s3-audio.tool.js';
+/**
+ * Backwards-compatible shim. The speech layer now lives in
+ * `tools/speech/` (multi-vendor, spec-driven — see speech/index.ts);
+ * `OpenAiSpeechTool` keeps its original no-arg, env-driven contract
+ * (SPEECH_PROVIDER=openai semantics: OPENAI_API_KEY +
+ * OPENAI_TRANSCRIPTION_MODEL) for any existing importers.
+ */
+import { createSpeechTool } from './speech/index.js';
+import type { SpeechResult, SpeechTool, TranscribeInput } from './speech/index.js';
 
-export type SpeechResult = { text: string; confidence: number | null; provider: string };
+export * from './speech/types.js';
+export { OpenAiCompatibleTranscription } from './speech/openai-compatible.js';
 
-export interface SpeechTool {
-  transcribe(input: { storageKey: string; mimeType: string; language?: 'en' }): Promise<SpeechResult>;
-}
-
+/** @deprecated Prefer `createSpeechTool('openai')` from `./speech/index.js`. */
 export class OpenAiSpeechTool implements SpeechTool {
-  async transcribe(input: { storageKey: string; mimeType: string; language?: 'en' }): Promise<SpeechResult> {
-    const apiKey = process.env.OPENAI_API_KEY;
-    if (!apiKey) throw new Error('OPENAI_API_KEY must be configured when SPEECH_PROVIDER=openai');
-    const audio = await downloadAudio(input.storageKey);
-    const form = new FormData();
-    form.set('model', process.env.OPENAI_TRANSCRIPTION_MODEL ?? 'gpt-4o-transcribe');
-    form.set('language', input.language ?? 'en');
-    form.set('file', new Blob([audio], { type: input.mimeType }), `answer.${input.mimeType.includes('webm') ? 'webm' : 'audio'}`);
-    const response = await fetch('https://api.openai.com/v1/audio/transcriptions', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${apiKey}` },
-      body: form,
-    });
-    if (!response.ok) throw new Error(`OpenAI transcription failed: ${response.status} ${await response.text()}`);
-    const data = (await response.json()) as { text?: unknown };
-    if (typeof data.text !== 'string' || !data.text.trim()) throw new Error('OpenAI transcription response did not contain text');
-    return { text: data.text.trim(), confidence: null, provider: 'openai' };
+  private readonly inner: SpeechTool;
+
+  constructor() {
+    this.inner = createSpeechTool('openai');
+  }
+
+  get provider(): string {
+    return this.inner.provider;
+  }
+
+  get model(): string {
+    return this.inner.model;
+  }
+
+  transcribe(input: TranscribeInput): Promise<SpeechResult> {
+    return this.inner.transcribe(input);
   }
 }
