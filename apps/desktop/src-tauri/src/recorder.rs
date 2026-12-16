@@ -176,7 +176,7 @@ fn drain(take: &mut ActiveTake, emit: &EventFn, final_drain: bool) {
                 "dbfs": take.latest_dbfs,
                 "peakDbfs": take.peak_dbfs,
                 "speechDetected": take.speech_detected,
-                "elapsedMs": take.started.elapsed().as_millis(),
+                "elapsedMs": take.started.elapsed().as_millis() as u64,
             }),
         );
     }

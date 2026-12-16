@@ -4,6 +4,11 @@ name: desktop-windows
 # `cargo test` builds the whole crate (including the Windows hook) and
 # runs the platform-neutral core tests; `cargo tauri build` produces the
 # NSIS installer.
+#
+# Both cargo steps tee their output to a log; on failure a diagnostic
+# step re-emits the first error lines as `::error::` annotations (the
+# check-runs annotations API stays readable where raw job logs are not
+# fetchable from every environment).
 on:
   push:
     paths:
@@ -24,7 +29,10 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: Unit tests
-        run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml
+        shell: pwsh
+        run: |
+          cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml 2>&1 | Tee-Object -FilePath cargo-test.log
+          exit $LASTEXITCODE
 
       - name: Install Tauri CLI
         run: cargo install tauri-cli --version "^2" --locked
@@ -33,7 +41,29 @@ jobs:
       # src-tauri/); there is no --manifest-path flag for `tauri build`.
       - name: Build NSIS installer
         working-directory: apps/desktop
-        run: cargo tauri build --ci
+        shell: pwsh
+        run: |
+          cargo tauri build --ci 2>&1 | Tee-Object -FilePath ${{ github.workspace }}/cargo-build.log
+          exit $LASTEXITCODE
+
+      - name: Surface first cargo errors as annotations
+        if: failure()
+        shell: pwsh
+        run: |
+          $count = 0
+          foreach ($file in @('cargo-test.log', 'cargo-build.log')) {
+            if (-not (Test-Path $file)) { continue }
+            $lines = Get-Content $file
+            for ($i = 0; $i -lt $lines.Count -and $count -lt 25; $i++) {
+              if ($lines[$i] -match '^error(\[|:)' -or $lines[$i] -match 'FAILED|panicked at|failures:$') {
+                $end = [Math]::Min($i + 3, $lines.Count - 1)
+                $chunk = ($lines[$i..$end] -join ' | ') -replace '::', ':'
+                echo "::error::$chunk"
+                $count++
+                $i = $end
+              }
+            }
+          }
 
       - name: Upload installer
         uses: actions/upload-artifact@v4

@@ -345,7 +345,9 @@ mod tests {
         // Base URL points nowhere: if the guard failed, run_flow would
         // emit an "error" (cannot reach) instead of "no-speech".
         let api = PracticeApi::new("http://127.0.0.1:1/api/v1").unwrap();
-        let mut seen: Vec<serde_json::Value> = Vec::new();
+        // RefCell: run_flow takes &dyn Fn, and a closure mutating a
+        // captured Vec would be FnMut, which does not coerce to Fn.
+        let seen = std::cell::RefCell::new(Vec::new());
         run_flow(
             &api,
             &DesktopSettings::default(),
@@ -355,8 +357,9 @@ mod tests {
                 duration_ms: 30_000,
                 peak_dbfs: -80.0,
             },
-            &|v| seen.push(v),
+            &|v| seen.borrow_mut().push(v),
         );
+        let seen = seen.into_inner();
         assert_eq!(seen.len(), 1);
         assert_eq!(seen[0]["kind"], "no-speech");
     }
