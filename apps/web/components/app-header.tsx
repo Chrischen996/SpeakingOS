@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { SignOutButton } from './sign-out-button';
 
 type AppHeaderProps = {
-  active: 'today' | 'practice';
+  active: 'today' | 'practice' | 'review' | 'memory' | 'dashboard';
 };
 
 export function AppHeader({ active }: AppHeaderProps) {
@@ -23,6 +23,15 @@ export function AppHeader({ active }: AppHeaderProps) {
             href="/practice/session/new?questionId=11111111-1111-1111-1111-111111111111"
           >
             Practice
+          </Link>
+          <Link className={active === 'review' ? 'primary-nav__link is-active' : 'primary-nav__link'} href="/review">
+            Review
+          </Link>
+          <Link className={active === 'memory' ? 'primary-nav__link is-active' : 'primary-nav__link'} href="/memory">
+            Memory
+          </Link>
+          <Link className={active === 'dashboard' ? 'primary-nav__link is-active' : 'primary-nav__link'} href="/dashboard">
+            Progress
           </Link>
         </nav>
 

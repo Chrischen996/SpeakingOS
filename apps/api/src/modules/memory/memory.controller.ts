@@ -1,19 +1,19 @@
 import { Controller, Get } from '@nestjs/common';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import type { AuthUser } from '../auth/auth.guard.js';
+import { MemoryService } from './memory.service.js';
 
-// Placeholder responses for now (real queries are the next step); the
-// routes are already behind the global auth guard and scoped to the
-// current user.
 @Controller('memory')
 export class MemoryController {
+  constructor(private readonly memoryService: MemoryService) {}
+
   @Get('expressions')
-  expressions(@CurrentUser() _user: AuthUser) {
-    return { expressions: [] };
+  expressions(@CurrentUser() user: AuthUser) {
+    return this.memoryService.listExpressions(user.id);
   }
 
   @Get('mistakes')
-  mistakes(@CurrentUser() _user: AuthUser) {
-    return { mistakes: [] };
+  mistakes(@CurrentUser() user: AuthUser) {
+    return this.memoryService.listMistakes(user.id);
   }
 }
